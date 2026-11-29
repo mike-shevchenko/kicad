@@ -4,9 +4,10 @@ Convert a 1-bit-style PNG into a KiCad footprint of exact pixel rectangles
 on a chosen layer (default F.Mask).
 
     ki png2fp logo.png ->  logo.kicad_mod
-    ki png2fp qr.png --layer F.SilkS ->  qr.kicad_mod
+    ki png2fp qr.png --layer F.SilkS --invert ->  qr.kicad_mod
 
-Dark pixels (< 128) become filled rectangles. The physical pixel size comes from
+Dark pixels (< 128) become filled rectangles; --invert selects light pixels instead.
+The physical pixel size comes from
 the PNG's own DPI metadata; set it in Photoshop via Image > Image Size >
 Resolution. 84.667 DPI gives 0.3 mm pixels, 101.6 DPI gives 0.25 mm.
 
@@ -39,6 +40,8 @@ def main():
         help="default: the PNG name with a .kicad_mod extension")
     parser.add_argument("--layer", default=DEFAULT_LAYER, metavar="LAYER",
         help="footprint graphics layer (default: F.Mask)")
+    parser.add_argument("--invert", action="store_true",
+        help="select light pixels instead of dark ones")
     args = parser.parse_args()
     path = args.image
     img = Image.open(path).convert("L")
@@ -53,12 +56,16 @@ def main():
 
     rects = []
     pix = img.load()
+
+    def selected(value):
+        return value >= THRESHOLD if args.invert else value < THRESHOLD
+
     for y in range(h):
         x = 0
         while x < w:
-            if pix[x, y] < THRESHOLD:
+            if selected(pix[x, y]):
                 run = x
-                while run < w and pix[run, y] < THRESHOLD:
+                while run < w and selected(pix[run, y]):
                     run += 1
                 rects.append((x, y, run, y + 1))
                 x = run
