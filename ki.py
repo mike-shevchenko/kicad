@@ -25,7 +25,7 @@ VERBS = (
     ("invert-logo", "ki_invert_logo", "invert a knocked-out logo footprint"),
     ("justify", "ki_justify", "change a text's justification without moving it"),
     ("move-pcb", "ki_move_pcb", "move a board on its sheet, or check that a move did no more"),
-    ("png2fp", "ki_png2fp", "convert a PNG into a footprint of mask openings"),
+    ("png2fp", "ki_png2fp", "convert a PNG into a footprint of exact pixel rectangles"),
     ("release", "ki_release", "build a board's release artifacts and publish a GitHub draft"),
     ("rename", "ki_rename", "rename a string in every KiCad file of the project"),
     ("install", None, "write the ki wrapper into a directory on PATH"),

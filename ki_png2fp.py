@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
 Convert a 1-bit-style PNG into a KiCad footprint of exact pixel rectangles
-on F.Mask.
+on a chosen layer (default F.Mask).
 
     ki png2fp logo.png ->  logo.kicad_mod
+    ki png2fp qr.png --layer F.SilkS ->  qr.kicad_mod
 
-Dark pixels (< 128) become mask openings. The physical pixel size comes from
+Dark pixels (< 128) become filled rectangles. The physical pixel size comes from
 the PNG's own DPI metadata; set it in Photoshop via Image > Image Size >
 Resolution. 84.667 DPI gives 0.3 mm pixels, 101.6 DPI gives 0.25 mm.
 
@@ -23,7 +24,7 @@ import uuid
 
 from ki_common_lib import exit_with, help_formatter, keep_backup
 
-LAYER = "F.Mask"
+DEFAULT_LAYER = "F.Mask"
 THRESHOLD = 128
 DEFAULT_DPI = 84.666666  # 0.3 mm per pixel, used only if the PNG has no DPI
 
@@ -33,9 +34,11 @@ def main():
         prog="ki png2fp", description=__doc__,
         formatter_class=help_formatter)
     parser.add_argument("image", metavar="IMAGE.png",
-        help="1-bit-style PNG; dark pixels become mask openings")
+        help="1-bit-style PNG; dark pixels become filled rectangles")
     parser.add_argument("-o", "--output", metavar="OUT.kicad_mod",
         help="default: the PNG name with a .kicad_mod extension")
+    parser.add_argument("--layer", default=DEFAULT_LAYER, metavar="LAYER",
+        help="footprint graphics layer (default: F.Mask)")
     args = parser.parse_args()
     path = args.image
     img = Image.open(path).convert("L")
@@ -94,7 +97,7 @@ def main():
             f.write(f"\t\t(end {ex:.4f} {ey:.4f})\n")
             f.write("\t\t(stroke\n\t\t\t(width 0)\n\t\t\t(type solid)\n\t\t)\n")
             f.write("\t\t(fill yes)\n")
-            f.write(f'\t\t(layer "{LAYER}")\n')
+            f.write(f'\t\t(layer "{args.layer}")\n')
             f.write(f'\t\t(uuid "{uuid.uuid4()}")\n')
             f.write("\t)\n")
 
