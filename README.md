@@ -25,6 +25,14 @@ board viewed at 100% appears at about its real size, and small silkscreen can be
 will read on the board. A PDF page is the board with a small margin, not the drawing sheet, so
 it prints at the board's own size.
 
+## Tests
+
+The tests need Python 3 and Pillow. Run them from the repository root:
+
+```
+python -m unittest discover tests
+```
+
 ## Comparing boards: `ki diff`
 
 `ki diff OLD.kicad_pcb NEW.kicad_pcb` writes a PDF with one page per layer that differs, at the

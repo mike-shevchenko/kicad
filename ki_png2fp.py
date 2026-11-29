@@ -12,8 +12,9 @@ the PNG's own DPI metadata; set it in Photoshop via Image > Image Size >
 Resolution. 84.667 DPI gives 0.3 mm pixels, 101.6 DPI gives 0.25 mm.
 
 Horizontally adjacent pixels are merged into single rectangles, which keeps
-the file small without changing the geometry. An existing output file is kept
-alongside as .BAK before it is overwritten.
+the file small without changing the geometry. --courtyard adds an unfilled 0.05 mm rectangle
+around the full image, including blank margins, on the graphics layer's side of the PCB.
+An existing output file is kept alongside as .BAK before it is overwritten.
 """
 # Written with the help of Claude Opus 5.
 # Run as "ki png2fp" through the ki launcher, or directly as "python ki_png2fp.py".
@@ -30,7 +31,7 @@ THRESHOLD = 128
 DEFAULT_DPI = 84.666666  # 0.3 mm per pixel, used only if the PNG has no DPI
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="ki png2fp", description=__doc__,
         formatter_class=help_formatter)
@@ -42,7 +43,17 @@ def main():
         help="footprint graphics layer (default: F.Mask)")
     parser.add_argument("--invert", action="store_true",
         help="select light pixels instead of dark ones")
-    args = parser.parse_args()
+    parser.add_argument("--courtyard", action="store_true",
+        help="outline the full PNG on the matching F.CrtYd or B.CrtYd layer")
+    args = parser.parse_args(argv)
+    courtyard_layer = None
+    if args.courtyard:
+        if args.layer.startswith("F."):
+            courtyard_layer = "F.CrtYd"
+        elif args.layer.startswith("B."):
+            courtyard_layer = "B.CrtYd"
+        else:
+            parser.error("--courtyard requires a front (F.*) or back (B.*) graphics layer")
     path = args.image
     img = Image.open(path).convert("L")
     w, h = img.size
@@ -93,6 +104,16 @@ def main():
             f'\t\t(uuid "{uuid.uuid4()}")\n'
             '\t\t(effects\n\t\t\t(font\n\t\t\t\t(size 1 1)\n'
             '\t\t\t\t(thickness 0.15)\n\t\t\t)\n\t\t)\n\t)\n')
+
+        if courtyard_layer:
+            f.write("\t(fp_rect\n")
+            f.write(f"\t\t(start {x0:.4f} {y0:.4f})\n")
+            f.write(f"\t\t(end {x0 + w * px:.4f} {y0 + h * px:.4f})\n")
+            f.write("\t\t(stroke\n\t\t\t(width 0.05)\n\t\t\t(type solid)\n\t\t)\n")
+            f.write("\t\t(fill no)\n")
+            f.write(f'\t\t(layer "{courtyard_layer}")\n')
+            f.write(f'\t\t(uuid "{uuid.uuid4()}")\n')
+            f.write("\t)\n")
 
         for (a, b, c, d) in rects:
             sx = x0 + a * px
