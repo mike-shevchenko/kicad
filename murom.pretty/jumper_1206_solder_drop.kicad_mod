@@ -1,0 +1,138 @@
+(footprint "jumper_1206_solder_drop"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Resistor SMD 1206 (3216 Metric), square (rectangular) end terminal, IPC-7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf)")
+	(tags "resistor")
+	(property "Reference" "REF**"
+		(at 0.01 2.27 0)
+		(layer "F.SilkS")
+		(uuid "6b4ce1f5-2e41-4646-8060-e463dd22f08f")
+		(effects
+			(font
+				(size 1.8 1.8)
+				(thickness 0.25)
+			)
+		)
+	)
+	(property "Value" "0R"
+		(at 0 1.83 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "7e6ccb5a-d4a0-435b-b661-51ab14bc2037")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "0b350880-45bb-41f9-bc61-5444d7c04bcf")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" "Resistor"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "8fc4f7ab-c2be-42b1-9ec8-dbec7908ce8e")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "KiLib_Generator" "SMD_2terminal_chip_molded"
+		(at 0 0 0)
+		(layer "F.SilkS")
+		(hide yes)
+		(uuid "97f6b4ba-4e3a-4244-9181-5f4389f26764")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property ki_fp_filters "R_*")
+	(sheetname "/")
+	(attr smd exclude_from_bom dnp)
+	(duplicate_pad_numbers_are_jumpers no)
+	(fp_rect
+		(start -2.28 -1.13)
+		(end 2.28 1.13)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "ef17715d-7526-47cb-bb78-096e08711d05")
+	)
+	(fp_rect
+		(start -1.6 -0.8)
+		(end 1.6 0.8)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "c7fd8884-3b71-4032-bde0-f1219538cb39")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(uuid "3cf4bd8e-4977-41fa-bd4d-f85459c38e0d")
+		(effects
+			(font
+				(size 1.27 1.27)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "" smd rect
+		(at 0 0)
+		(size 1.27 1.96)
+		(layers "F.Mask")
+		(uuid "4d582744-1470-4c58-a52e-f063cafc082c")
+	)
+	(pad "1" smd roundrect
+		(at -1.09 0)
+		(size 1.88 1.76)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.222222)
+		(chamfer_ratio 0)
+		(chamfer top_right bottom_right)
+		(uuid "d97d017f-9ce3-45b4-8143-a7c8e151a8b7")
+	)
+	(pad "2" smd roundrect
+		(at 1.09 0)
+		(size 1.88 1.76)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(roundrect_rratio 0.222222)
+		(chamfer_ratio 0)
+		(chamfer top_left bottom_left)
+		(uuid "8cbf155b-7560-4afe-a26d-dbd6e54b3e41")
+	)
+	(embedded_fonts no)
+	(model "${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_1206_3216Metric.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+)
