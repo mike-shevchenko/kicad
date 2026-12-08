@@ -28,6 +28,8 @@ VERBS = (
     ("png2fp", "ki_png2fp", "convert a PNG into a footprint of exact pixel rectangles"),
     ("release", "ki_release", "build a board's release artifacts and publish a GitHub draft"),
     ("rename", "ki_rename", "rename a string in every KiCad file of the project"),
+    ("rename-project", "ki_rename_project",
+        "rename the KiCad project in the current directory"),
     ("install", None, "write the ki wrapper into a directory on PATH"),
 )
 

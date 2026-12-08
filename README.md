@@ -17,6 +17,10 @@ The tools can also be run directly, as `python ki_VERB.py ...` - the launcher is
 
 NOTE: Some tools need some dependencies - they report if any of them is missing.
 
+## Renaming a project: `ki rename-project`
+
+Run `ki rename-project NEW-NAME` in a directory containing exactly one `.kicad_pro` file. It renames the project file and the project's standard `.kicad_prl`, `.kicad_sch`, `.kicad_pcb`, `.kicad_dru`, `.kicad_wks` and `.kicad_sym` companions, plus its `.pretty` footprint library directory. It updates library IDs, exact project names, project filenames and `.pretty` paths throughout the KiCad files in the directory tree, including `fp-lib-table` and `sym-lib-table`. After renaming and updating references, it lists all other files whose names still contain the old project name, then case-insensitively shows every remaining content match with its file, line number and text; binary matches are reported without their contents. Other text and non-KiCad files are left unchanged, and an existing destination stops the command before anything changes.
+
 ## Images at natural size
 
 Every image and PDF page that `ki release` and `ki diff` draw is at exactly 400 dpi of the
