@@ -64,22 +64,31 @@ parked there already, with its reference above it.
 Specification
 
   (rect NAME
-    (outer W H (top_notches (xwh X W H)...)? (bottom_notches ...)?)
-    (inner W H ... (offset X Y)?)?
+    (courtyard (+M)? W H (top_notches (xwh X W H)...)? (bottom_notches ...)?
+      (offset X Y)?)?
+    (outer (+M)? W H ... (offset X Y)?)
+    (inner (+M)? W H ... (offset X Y)?)?
     (pins PITCH (row PIN_NAME...)... (offset X Y)?)?
   )
 
 Coordinates start at the top-left corner, as on the board. A notch of height H steps down into
 the shape; a negative height steps up. A notch touching the left or right end of its edge has no
-vertical line there. The inner outline is centered in the outer one, and the pins are centered in
-the inner outline (or the outer one, if there is no inner), ignoring the notches. Either can be
-shifted from there with (offset X Y); moving the inner outline moves the pins with it.
+vertical line there. The inner outline and courtyard are centered in the outer one, and the pins
+are centered in the inner outline (or the outer one, if there is no inner), ignoring the notches.
+Each can be shifted from there with (offset X Y); moving the outer outline moves the whole
+connector, and moving the inner outline moves the pins with it.
+
+W and H are the physical dimensions. An optional signed margin M before them enlarges the outline
+on every side; the sign is required. The default is +0.11 for outer and inner, matching the usual
+IDC silkscreen clearance, and +0.5 for courtyard. Thus (outer +0 10 5) draws exactly 10 x 5 mm.
 
 Generated footprint
 
-The outline goes on F.SilkS and the pins become through-hole pads of 2.54 mm pin-header size,
-square for pin 1 of each row and round for the rest. The origin sits on the first pin. Reference
-and Value are placed at the top-left corner and the center of the outline.
+The outer and inner outlines go on F.SilkS with 0.12 mm lines. The courtyard goes only on F.CrtYd
+with 0.05 mm lines and is omitted from schematic pictures. If no courtyard is specified, one is
+generated around the silkscreen as before. The pins become through-hole pads of 2.54 mm
+pin-header size, square for pin 1 of each row and round for the rest. The origin sits on the
+first pin. Reference and Value are placed at the top-left corner and the center of the outline.
 
 Whatever is written - sheet or footprint - the previous contents are kept alongside it as a
 .BAK file.
@@ -225,18 +234,49 @@ def edge_path(width, y, notches):
     return pts
 
 
-def rect_outline(form):
-    """A closed polyline for an (outer ...) or (inner ...) form."""
-    w, h = float(form[1]), float(form[2])
-    top = edge_path(w, 0.0, notches_of(form, "top_notches"))
-    bottom = edge_path(w, h, notches_of(form, "bottom_notches"))
-    pts = top + list(reversed(bottom))
+OUTLINE_MARGIN = 0.11
+COURTYARD_MARGIN = 0.5
+
+
+def form_offset(form):
+    off = take(form, "offset")
+    return (float(off[1]), float(off[2])) if off else (0.0, 0.0)
+
+
+def rect_outline(form, default_margin=OUTLINE_MARGIN):
+    """Physical size and closed, margin-expanded polyline for an outline form."""
+    if form[1].startswith(("+", "-")):
+        margin = float(form[1])
+        w, h = float(form[2]), float(form[3])
+    else:
+        margin = default_margin
+        w, h = float(form[1]), float(form[2])
+    if w <= 0 or h <= 0:
+        sys.exit(f"spec: {form[0]} width and height must be positive")
+
+    def expanded_notches(tag, vertical_margin):
+        out = []
+        for x, nw, nh in notches_of(form, tag):
+            at_left = abs(x) < EPS
+            at_right = abs(x + nw - w) < EPS
+            out.append((x if at_left else x + margin,
+                nw + margin * (at_left + at_right), nh + vertical_margin))
+        return out
+
+    top = edge_path(w + 2 * margin, 0.0, expanded_notches("top_notches", margin))
+    bottom = edge_path(w + 2 * margin, h + 2 * margin,
+        expanded_notches("bottom_notches", -margin))
+    pts = shifted(top + list(reversed(bottom)), -margin, -margin)
     pts.append(pts[0])
     return (w, h), pts
 
 
-def spec_picture(text):
-    """(title, shapes, pads) for a (rect NAME ...) specification."""
+def shifted(pts, dx, dy):
+    return [(x + dx, y + dy) for x, y in pts]
+
+
+def spec_picture(text, for_footprint=False):
+    """(title, shapes, pads, rect) for a (rect NAME ...) specification."""
     form = sexpr(text)
     if not form or form[0] != "rect":
         sys.exit("spec: expected (rect NAME ...)")
@@ -246,19 +286,26 @@ def spec_picture(text):
     if not outer:
         sys.exit("spec: (outer W H ...) is required")
     (ow, oh), opts = rect_outline(outer)
-    shapes = [("fp_poly", opts)]
+    outer_x, outer_y = form_offset(outer)
+    shapes = [("fp_poly", shifted(opts, outer_x, outer_y))]
 
-    ref_w, ref_h, ref_x, ref_y = ow, oh, 0.0, 0.0
+    ref_w, ref_h, ref_x, ref_y = ow, oh, outer_x, outer_y
     inner = take(form, "inner")
     if inner:
         (iw, ih), ipts = rect_outline(inner)
-        dx, dy = (ow - iw) / 2, (oh - ih) / 2  # centered in the outer
-        off = take(inner, "offset")
-        if off:
-            dx += float(off[1])
-            dy += float(off[2])
-        shapes.append(("fp_poly", [(x + dx, y + dy) for x, y in ipts]))
+        dx, dy = form_offset(inner)
+        dx += outer_x + (ow - iw) / 2
+        dy += outer_y + (oh - ih) / 2
+        shapes.append(("fp_poly", shifted(ipts, dx, dy)))
         ref_w, ref_h, ref_x, ref_y = iw, ih, dx, dy
+
+    courtyard = take(form, "courtyard")
+    if for_footprint and courtyard:
+        (cw, ch), cpts = rect_outline(courtyard, COURTYARD_MARGIN)
+        dx, dy = form_offset(courtyard)
+        dx += outer_x + (ow - cw) / 2
+        dy += outer_y + (oh - ch) / 2
+        shapes.append(("fp_courtyard", shifted(cpts, dx, dy)))
 
     pads = []
     pins = take(form, "pins")
@@ -299,8 +346,8 @@ def write_footprint(title, shapes, pads, rect, path):
     ox, oy = (pads[0][1], pads[0][2]) if pads else (0.0, 0.0)  # origin on pin 1
     rx, ry, rw, rh = rect
     vx, vy = rx + rw / 2 - ox, ry + rh / 2 - oy  # center of the outline
-    txs = [p[0] for _k, pts in shapes for p in pts]
-    tys = [p[1] for _k, pts in shapes for p in pts]
+    txs = [p[0] for kind, pts in shapes if kind != "fp_courtyard" for p in pts]
+    tys = [p[1] for kind, pts in shapes if kind != "fp_courtyard" for p in pts]
     ref_x = (min(txs) - ox) if txs else 0.0
     ref_y = (min(tys) - oy - 0.3) if tys else -3.0  # just above the outline
 
@@ -319,7 +366,9 @@ def write_footprint(title, shapes, pads, rect, path):
         '\t\t(effects (font (size 1.8 1.8) (thickness 0.25)))\n\t)',
         '\t(attr through_hole)']
 
-    for _kind, pts in shapes:
+    for kind, pts in shapes:
+        if kind == "fp_courtyard":
+            continue
         for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
             out.append('\t(fp_line\n'
                 f'\t\t(start {x1 - ox:.4f} {y1 - oy:.4f})\n'
@@ -337,9 +386,18 @@ def write_footprint(title, shapes, pads, rect, path):
             '\t\t(layers "*.Cu" "*.Mask")'
             f'{extra}\n\t\t(uuid "{uuid.uuid4()}")\n\t)')
 
-    xs = [p[0] for _k, pts in shapes for p in pts]
-    ys = [p[1] for _k, pts in shapes for p in pts]
-    if xs:
+    xs = [p[0] for kind, pts in shapes if kind != "fp_courtyard" for p in pts]
+    ys = [p[1] for kind, pts in shapes if kind != "fp_courtyard" for p in pts]
+    courtyards = [pts for kind, pts in shapes if kind == "fp_courtyard"]
+    if courtyards:
+        for pts in courtyards:
+            for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+                out.append('\t(fp_line\n'
+                    f'\t\t(start {x1 - ox:.4f} {y1 - oy:.4f})\n'
+                    f'\t\t(end {x2 - ox:.4f} {y2 - oy:.4f})\n'
+                    '\t\t(stroke (width 0.05) (type solid))\n'
+                    f'\t\t(layer "F.CrtYd")\n\t\t(uuid "{uuid.uuid4()}")\n\t)')
+    elif xs:
         out.append('\t(fp_rect\n'
             f'\t\t(start {min(xs) - ox - 0.25:.4f} {min(ys) - oy - 0.25:.4f})\n'
             f'\t\t(end {max(xs) - ox + 0.25:.4f} {max(ys) - oy + 0.25:.4f})\n'
@@ -348,7 +406,8 @@ def write_footprint(title, shapes, pads, rect, path):
 
     if os.path.exists(path):
         shutil.copyfile(path, path + ".BAK")
-    open(path, "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n)\n")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(out) + "\n)\n")
     print(f"{title}: {len(pads)} pad(s), pin 1 at the origin -> {path}")
 
 
@@ -544,14 +603,17 @@ def main():
     if dst is None:
         dst = only_file("*.kicad_sch", "schematic")
 
-    if src.endswith(".txt"):  # the specification kept in a file
-        src = open(src, encoding="utf-8").read()
-    is_spec = src.lstrip().startswith("(")
+    is_spec = src.endswith(".txt")
+    if is_spec:  # the specification kept in a file
+        with open(src, encoding="utf-8") as handle:
+            src = handle.read()
+    else:
+        is_spec = src.lstrip().startswith("(")
 
     if dst.endswith(".kicad_mod"):
         if not is_spec:
             sys.exit("a .kicad_mod can only be written from a (rect ...) specification")
-        title, shapes, pads, rect = spec_picture(src)
+        title, shapes, pads, rect = spec_picture(src, for_footprint=True)
         write_footprint(title, shapes, pads, rect, dst)
         return
 
