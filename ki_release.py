@@ -90,10 +90,10 @@ Versions
 
   A revision is frozen once produced.md records that it was made:
 
-      ki release --produced JLCPCB 10
+      ki release --produced JLCPCB 10 [RELEASE]
 
-  which appends one line, dated today and naming the newest published release of this
-  revision:
+  RELEASE is the published tag whose files were sent, such as V1-r4; by default, the newest
+  published release of this revision. This appends one line, dated today:
 
       - V1 produced 2026-10-05, JLCPCB, 10 pcs, from V1-r4
 
@@ -862,19 +862,29 @@ def report(project, tag, digest=None):
     return changed
 
 
-def do_produced(project, fab, quantity):
+def do_produced(project, fab, quantity, release=None):
     """Record a production run, which freezes the revision against further fab changes."""
     if not quantity.isdigit() or int(quantity) < 1:
         die("quantity must be a positive whole number, not %r" % quantity)
     fetch_tags()
-    tags = published_tags(project.revision)
-    if not tags:
-        die("nothing published for %s yet.\n"
-            "          Publish a release first, so the record can name the files that were"
-            " sent." % project.revision)
-    tag = tags[-1]
+    revision = project.revision
+    if release is not None and RELEASE_TAG.match(release):
+        revision = release.rsplit("-r", 1)[0]
+    tags = published_tags(revision)
+    if release is not None:
+        if release not in tags:
+            die("%s is not a published release of %s.\n"
+                "          Published releases: %s" % (release, revision,
+                    ", ".join(tags) or "none"))
+        tag = release
+    else:
+        if not tags:
+            die("nothing published for %s yet.\n"
+                "          Publish a release first, so the record can name the files that were"
+                " sent." % revision)
+        tag = tags[-1]
     path = os.path.join(project.root, PRODUCED_FILE)
-    line = "- %s produced %s, %s, %s pcs, from %s" % (project.revision,
+    line = "- %s produced %s, %s, %s pcs, from %s" % (revision,
         datetime.now().strftime("%Y-%m-%d"), fab, quantity, tag)
     fresh = not os.path.isfile(path)
     with open(path, "a", encoding="utf-8", newline="\n") as handle:
@@ -883,7 +893,9 @@ def do_produced(project, fab, quantity):
         handle.write(line + "\n")
     print("%s %s:" % ("Created" if fresh else "Appended to", shown(path)))
     print("  " + line)
-    print("\n%s is now frozen. Commit the file to record that." % project.revision)
+    print("\n%s is now frozen. Commit the file to record that." % revision)
+    if revision != project.revision:
+        return
 
     # Say so now rather than at the next build: the freeze dates from when the files were
     # sent, so a board already edited since then is in breach the moment this line lands.
@@ -1116,11 +1128,13 @@ def main():
         help="build only the four 3D renders, and open them")
     mode.add_argument("--check", action="store_true",
         help="report the revision, the fab-output verdict and the next tag; build nothing")
-    mode.add_argument("--produced", nargs=2, metavar=("FAB", "QUANTITY"),
-        help="record a production run in produced.md, freezing this revision")
+    mode.add_argument("--produced", nargs="+", metavar="ARG",
+        help="record a production run: FAB QUANTITY [RELEASE], freezing this revision")
     mode.add_argument("--publish", action="store_true",
         help="upload what is already built as a draft release; build nothing")
     args = parser.parse_args()
+    if args.produced and len(args.produced) not in (2, 3):
+        parser.error("--produced expects FAB QUANTITY [RELEASE]")
 
     kicad_cli()
     if not (args.publish or args.produced):
@@ -1132,7 +1146,7 @@ def main():
         die("%s is not inside a git repository" % shown(project.root))
 
     if args.produced:
-        do_produced(project, args.produced[0], args.produced[1])
+        do_produced(project, *args.produced)
         return 0
 
     if args.publish:
