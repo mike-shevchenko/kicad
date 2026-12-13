@@ -51,7 +51,7 @@ Modes
   (rect NAME ...)       conn.kicad_mod    a footprint is written
 
 A specification may be given on the command line or kept in a .txt file, which is easier
-once it runs to several lines.
+once it runs to several lines. Lines whose first non-blank character is "#" are comments.
 
 What is drawn
 
@@ -152,6 +152,7 @@ EPS = 1e-6
 
 def sexpr(text):
     """Parse a parenthesised expression into nested lists of strings."""
+    text = re.sub(r"(?m)^[ \t]*#.*$", "", text)
     tokens = re.findall(r'\(|\)|[^\s()]+', text)
     stack, cur = [], []
     for t in tokens:
