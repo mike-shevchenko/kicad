@@ -30,6 +30,7 @@ VERBS = (
     ("rename", "ki_rename", "rename a string in every KiCad file of the project"),
     ("rename-project", "ki_rename_project",
         "rename the KiCad project in the current directory"),
+    ("resize-pcb", "ki_resize_pcb", "resize a rectangular PCB and its board-wide zones"),
     ("install", None, "write the ki wrapper into a directory on PATH"),
 )
 
