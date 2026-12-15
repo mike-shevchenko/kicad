@@ -3,14 +3,14 @@
 # Written with the help of Kimi.
 # Run as "ki resize-pcb" through the ki launcher, or directly as "python ki_resize_pcb.py".
 
-import argparse
 import re
 import sys
 from collections import namedtuple
 from decimal import Decimal, ROUND_HALF_UP
 
+from ki_common_lib import IU_PER_MM, SIZE_UNIT, SizeArgumentParser as UnitArgumentParser
 from ki_common_lib import default_board, die, ensure_kicad_python, exit_with, help_formatter
-from ki_common_lib import keep_backup, note, shown
+from ki_common_lib import keep_backup, note, shown, size_iu
 
 DESCRIPTION = "Resize a rectangular or rounded-rectangular PCB and its board-wide zones."
 
@@ -24,10 +24,11 @@ Dimensions
   and right, or top and bottom, boundaries independently. Positive relative sizes enlarge the
   board and negative ones shorten it.
 
-  A size is [x][+|-]NUMBER[u]. The x prefix makes it relative; without x it is absolute. The u
-  suffix means 1/10 inch units (2.54 mm); without u the number is millimeters. Thus x2 means
-  add 2 mm on each selected side, while -10u means an absolute coordinate or dimension of
-  -25.4 mm. Each size is one argument with no spaces.
+  A size is [x][+|-]NUMBER[UNIT]. The x prefix makes it relative; without x it is absolute.
+  Units are mm, um, nm, in, mil and u; without a suffix the number is millimeters. Here u means
+  2.54 mm, mil means 0.001 inch, and in means inches. Thus x2 means add 2 mm on each selected
+  side, while -10u means an absolute coordinate or dimension of -25.4 mm. Each size is one
+  argument with no spaces.
 
   Examples:
     ki resize-pcb -w 100             Make the board 100 mm wide, keeping its center.
@@ -60,23 +61,17 @@ class Outline:
         self.arcs = arcs or {}
 
 
-SIZE_RE = re.compile(r"^(x)?([+-]?)(\d+(?:\.\d+)?)(u)?$")
-IU_PER_MM = 1000000
-IU_PER_UNIT = 2540000
+SIZE_RE = re.compile(r"^(x)?([+-]?)(\d+(?:\.\d+)?)(%s)?$" % SIZE_UNIT)
 TOLERANCE = 1
-
-
-def decimal_to_iu(value, scale):
-    return int((value * scale).to_integral_value(rounding=ROUND_HALF_UP))
 
 
 def parse_size(text):
     match = SIZE_RE.fullmatch(text)
     if not match:
-        die("invalid size %r; expected [x][+|-]NUMBER[u], for example 100, x-2.5 or 10u" % text)
-    relative, sign, number, units = match.groups()
-    value = Decimal(number) * (-1 if sign == "-" else 1)
-    return Size(relative is not None, decimal_to_iu(value, IU_PER_UNIT if units else IU_PER_MM))
+        die("invalid size %r; expected [x][+|-]NUMBER[UNIT], for example 100, x-2.5 or 10u"
+            % text)
+    relative, sign, number, unit = match.groups()
+    return Size(relative is not None, size_iu(sign + number + (unit or "")))
 
 
 def parse_dimension(values, option):
@@ -359,7 +354,7 @@ def resize_file(path, output, width, height):
         zones, shown(destination)))
 
 
-class SizeArgumentParser(argparse.ArgumentParser):
+class SizeArgumentParser(UnitArgumentParser):
     def _parse_optional(self, arg_string):
         # A negative size with a unit suffix is a value, even though it starts with a dash.
         if SIZE_RE.fullmatch(arg_string):

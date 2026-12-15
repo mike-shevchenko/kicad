@@ -5,12 +5,10 @@
 
 import argparse
 import math
-import re
-from decimal import Decimal
 
-from ki_common_lib import default_board, die, ensure_kicad_python, exit_with, help_formatter
-from ki_common_lib import keep_backup, shown
-from ki_resize_pcb import IU_PER_MM, Rect, board_outline, close, decimal_to_iu, vector
+from ki_common_lib import IU_PER_MM, SIZE_RE, default_board, die, ensure_kicad_python
+from ki_common_lib import exit_with, help_formatter, keep_backup, shown, size_iu
+from ki_resize_pcb import Rect, board_outline, close, vector
 
 DESCRIPTION = "Inspect or change the common corner radius of a rounded-rectangular PCB."
 
@@ -27,32 +25,20 @@ Usage
   with a rectangle. The largest usable radius leaves straight lines of nonzero length.
 
   A pure number is millimeters. Suffixes select other units: mm, um and nm are SI units, in is
-  inches, mil is 0.001 inch, and u is 2.54 mm. Examples: 1.27, 500um, 1000000nm, 0.05in,
+  inches, mil is 0.001 inch, and u means 2.54 mm. Examples: 1.27, 500um, 1000000nm, 0.05in,
   50mil, 0.5u, 0.
 
   The command acts on --pcb, or on the only .kicad_pcb in the current directory. Changing a
   file keeps its previous contents alongside as .BAK. Use --output to write a different file.
 """
 
-RADIUS_RE = re.compile(r"^(\+?(?:\d+(?:\.\d*)?|\.\d+))(mm|um|nm|in|mil|u)?$")
-UNIT_SCALES = {
-    None: IU_PER_MM,
-    "mm": IU_PER_MM,
-    "um": 1000,
-    "nm": 1,
-    "in": 25400000,
-    "mil": 25400,
-    "u": 2540000,
-}
-
 
 def parse_radius(text):
-    match = RADIUS_RE.fullmatch(text)
-    if not match:
+    match = SIZE_RE.fullmatch(text)
+    if not match or match.group(1).startswith("-"):
         die("invalid radius %r; expected a nonnegative number with mm, um, nm, in, mil or u"
             % text)
-    number, unit = match.groups()
-    return decimal_to_iu(Decimal(number), UNIT_SCALES[unit])
+    return size_iu(text)
 
 
 def detected_outline(board):

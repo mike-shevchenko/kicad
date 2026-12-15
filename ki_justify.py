@@ -7,7 +7,7 @@ import os
 import re
 
 from ki_common_lib import (TextParser, default_board, die, ensure_kicad_python, exit_with,
-    form_end, help_formatter, keep_backup, shown)
+    form_end, help_formatter, keep_backup, shown, size_mm)
 
 DESCRIPTION = "Rejustify a text or field, shifting it so its position on the board is kept."
 
@@ -56,6 +56,9 @@ Why the position is kept
   to half that off its exact spot. Pass --snap 0 to place it exactly and accept a coordinate
   with six decimals. An axis that did not move keeps its original text either way, so a
   coordinate already off the grid is not quietly pulled onto it.
+
+  --snap accepts a number with an optional mm, um, nm, in, mil or u suffix. Without a suffix
+  the number is millimeters; u means 2.54 mm, mil means 0.001 inch, and in means inches.
 
   Only the two lines that must change are rewritten, so the diff stays small and the file's
   own line endings, formatting and ordering survive untouched. The previous version is kept
@@ -254,7 +257,7 @@ def drop_line(body, start, end):
     return body[:start] + body[end:]
 
 
-def main():
+def build_parser():
     parser = TextParser(
         prog="ki justify", description=DESCRIPTION, epilog=EPILOG,
         formatter_class=help_formatter)
@@ -263,9 +266,13 @@ def main():
         help="the wanted justification, one word per axis, in either order")
     parser.add_argument("file", nargs="?", metavar="FILE",
         help="a .kicad_pcb or .kicad_mod; the only .kicad_pcb here by default")
-    parser.add_argument("--snap", type=float, default=SNAP_MM, metavar="MM",
-        help="round the new anchor to this grid, 0 to place it exactly, default %g" % SNAP_MM)
-    args = parser.parse_args()
+    parser.add_argument("--snap", type=size_mm, default=SNAP_MM, metavar="SIZE",
+        help="round the new anchor to this grid, 0 to place it exactly, default %g mm" % SNAP_MM)
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
     if args.snap < 0:
         die("--snap cannot be negative")
 

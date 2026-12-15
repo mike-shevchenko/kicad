@@ -15,7 +15,7 @@ import shutil
 import sys
 import uuid
 
-from ki_common_lib import exit_with, form_end, help_formatter
+from ki_common_lib import SizeArgumentParser, die, exit_with, form_end, help_formatter, size_mm
 
 DESCRIPTION = "Draw a connector on a schematic sheet, or make a footprint for one."
 
@@ -81,6 +81,11 @@ connector, and moving the inner outline moves the pins with it.
 W and H are the physical dimensions. An optional signed margin M before them enlarges the outline
 on every side; the sign is required. The default is +0.11 for outer and inner, matching the usual
 IDC silkscreen clearance, and +0.5 for courtyard. Thus (outer +0 10 5) draws exactly 10 x 5 mm.
+
+Every size or coordinate in a specification, and --at, --font-size, --row-name-offset and
+--stroke-width, accepts a number with an optional mm, um, nm, in, mil or u suffix. Without a
+suffix the number is millimeters; u means 2.54 mm, mil means 0.001 inch, and in means inches.
+For example, (pins 100mil ...) gives the usual 2.54 mm pin pitch.
 
 Generated footprint
 
@@ -200,7 +205,7 @@ def notches_of(form, tag):
     for item in block[1:]:
         if not (isinstance(item, list) and item and item[0] == "xwh"):
             sys.exit(f"spec: {tag} takes (xwh X W H) items")
-        x, w, h = (float(v) for v in item[1:4])
+        x, w, h = (size_mm(v) for v in item[1:4])
         out.append((x, w, h))
     return out
 
@@ -240,17 +245,17 @@ COURTYARD_MARGIN = 0.5
 
 def form_offset(form):
     off = take(form, "offset")
-    return (float(off[1]), float(off[2])) if off else (0.0, 0.0)
+    return (size_mm(off[1]), size_mm(off[2])) if off else (0.0, 0.0)
 
 
 def rect_outline(form, default_margin=OUTLINE_MARGIN):
     """Physical size and closed, margin-expanded polyline for an outline form."""
     if form[1].startswith(("+", "-")):
-        margin = float(form[1])
-        w, h = float(form[2]), float(form[3])
+        margin = size_mm(form[1])
+        w, h = size_mm(form[2]), size_mm(form[3])
     else:
         margin = default_margin
-        w, h = float(form[1]), float(form[2])
+        w, h = size_mm(form[1]), size_mm(form[2])
     if w <= 0 or h <= 0:
         sys.exit(f"spec: {form[0]} width and height must be positive")
 
@@ -310,7 +315,7 @@ def spec_picture(text, for_footprint=False):
     pads = []
     pins = take(form, "pins")
     if pins:
-        pitch = float(pins[1])
+        pitch = size_mm(pins[1])
         rows = [item[1:] for item in pins[2:]
             if isinstance(item, list) and item and item[0] == "row"]
         if not rows:
@@ -321,8 +326,8 @@ def spec_picture(text, for_footprint=False):
         y0 = ref_y + (ref_h - bh) / 2
         off = take(pins, "offset")
         if off:
-            x0 += float(off[1])
-            y0 += float(off[2])
+            x0 += size_mm(off[1])
+            y0 += size_mm(off[2])
         for r, names in enumerate(rows):
             for c, name in enumerate(names):
                 pads.append((name, x0 + c * pitch, y0 + r * pitch, 0.0, 0.0, False))
@@ -487,6 +492,13 @@ def color_form(text):
     return "(color %d %d %d 1)" % (red, green, blue)
 
 
+def size_pair(text):
+    values = text.split(",")
+    if len(values) != 2:
+        raise argparse.ArgumentTypeError("%r is not a coordinate pair; give it as X,Y" % text)
+    return size_mm(values[0]), size_mm(values[1])
+
+
 def emit_text(s, x, y, size, label_drop, color=None):
     """Text centered on (x, y).
 
@@ -561,8 +573,8 @@ def only_file(pattern, what):
     sys.exit("several %s files here (%s); name the one you mean" % (what, ", ".join(hits)))
 
 
-def main():
-    ap = argparse.ArgumentParser(
+def build_parser():
+    ap = SizeArgumentParser(
         prog="ki draw-outline",
         description=DESCRIPTION,
         epilog=EPILOG,
@@ -573,26 +585,31 @@ def main():
         "project directory (see below)")
     ap.add_argument("--layer", default="F.SilkS",
         help="footprint-side layer to copy (default: F.SilkS)")
-    ap.add_argument("--at", metavar="X,Y",
+    ap.add_argument("--at", type=size_pair, metavar="X,Y",
         help="place the outline's center here instead of off-page")
     ap.add_argument("--no-pads", action="store_true",
         help="draw the outline only, without pad numbers")
-    ap.add_argument("--font-size", type=float, default=1.0, metavar="MM",
-        help="pad number text height in mm (default: 1.0)")
+    ap.add_argument("--font-size", type=size_mm, default=1.0, metavar="SIZE",
+        help="pad number text height (default: 1.0 mm)")
     ap.add_argument("--label-drop", type=float, default=0.3, metavar="F",
         help="extra downward nudge of text, in font-size units "
         "(default: 0.3)")
-    ap.add_argument("--row-name-offset", type=float, default=3.6, metavar="MM",
+    ap.add_argument("--row-name-offset", type=size_mm, default=3.6, metavar="SIZE",
         help="distance from the first pad to the row letter "
-        "(default: 3.6)")
+        "(default: 3.6 mm)")
     ap.add_argument("--dups", action="store_true",
         help="keep duplicated footprint graphics instead of "
         "drawing each shape once")
-    ap.add_argument("--stroke-width", default="0.15", metavar="MM",
-        help="line width on the schematic (default: 0.15)")
+    ap.add_argument("--stroke-width", type=size_mm, default=0.15, metavar="SIZE",
+        help="line width on the schematic (default: 0.15 mm)")
     ap.add_argument("--color", type=color_form, metavar="COLOR",
         help="color of the outline and the pad numbers, as hex RRGGBB, e.g. C00000 "
         "(default: theme's color for notes and graphics, usually dark blue)")
+    return ap
+
+
+def main():
+    ap = build_parser()
     if len(sys.argv) == 1:  # no arguments: show the help
         ap.print_help()
         return
@@ -717,7 +734,7 @@ def place(sheet, title, shapes, pads, args, note):
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 
     if args.at:
-        tx, ty = (float(v) for v in args.at.split(","))
+        tx, ty = args.at
     else:
         tx, ty = off_page(sheet, max(ys) - min(ys))
 

@@ -3,14 +3,13 @@
 # Written with the help of Claude Opus 5.
 # Run as "ki move-pcb" through the ki launcher, or directly as "python ki_move_pcb.py".
 
-import argparse
 import os
 import re
 import subprocess
 import tempfile
 
-from ki_common_lib import (default_board, die, ensure_kicad_python, exit_with,
-    help_formatter, keep_backup, note)
+from ki_common_lib import (SizeArgumentParser, default_board, die, ensure_kicad_python,
+    exit_with, help_formatter, keep_backup, note, size_mm)
 
 # pcbnew is imported lazily, inside the centering path only: --cmp is purely textual and has
 # to run under any Python, while --center needs KiCad's own interpreter.
@@ -26,10 +25,10 @@ Moving
       come from --margin and --title-block, and the result is rounded to the --snap grid.
 
   ki move-pcb --shift DX DY
-      Move by that many millimeters. Taken literally, with no snapping.
+      Move by those distances. Taken literally, with no snapping.
 
   ki move-pcb --to X Y [--ref board|aux|grid]
-      Move so that the reference point lands exactly on those millimeter coordinates.
+      Move so that the reference point lands exactly on those coordinates.
       --ref chooses the point: the outline's top-left corner (board, the default), the
       drill/place origin (aux) or the grid origin (grid). No snapping here either.
 
@@ -41,6 +40,12 @@ Moving
 
       import sys; sys.path.insert(0, "C:/github/public/kicad")
       import ki_move_pcb; ki_move_pcb.center_open_board()
+
+Sizes
+
+  DX, DY, X, Y, --margin, --title-block and --snap accept a number with an optional mm, um,
+  nm, in, mil or u suffix. Without a suffix the number is millimeters; u means 2.54 mm, mil
+  means 0.001 inch, and in means inches. Examples: 2.54, 2540um, 0.1in, 100mil and 1u are equal.
 
 Checking a move
 
@@ -408,17 +413,17 @@ def center_open_board():
 # --- entry point ----------------------------------------------------------------------------
 
 def build_parser():
-    parser = argparse.ArgumentParser(
+    parser = SizeArgumentParser(
         prog="ki move-pcb", description=DESCRIPTION, epilog=EPILOG,
         formatter_class=help_formatter)
     parser.add_argument("--pcb", metavar="FILE.kicad_pcb",
         help="the board to act on; default: the only .kicad_pcb in the current directory")
     parser.add_argument("--center", action="store_true",
         help="move the board to the middle of the usable area of its sheet")
-    parser.add_argument("--shift", nargs=2, type=float, metavar=("DX", "DY"),
-        help="move by this distance in millimeters")
-    parser.add_argument("--to", nargs=2, type=float, metavar=("X", "Y"),
-        help="move so that the reference point lands on these millimeter coordinates")
+    parser.add_argument("--shift", nargs=2, type=size_mm, metavar=("DX", "DY"),
+        help="move by these distances")
+    parser.add_argument("--to", nargs=2, type=size_mm, metavar=("X", "Y"),
+        help="move so that the reference point lands on these coordinates")
     parser.add_argument("--ref", choices=("board", "aux", "grid"), default="board",
         help="what --to positions: the outline's top-left corner (board, the default), the"
              " drill/place origin (aux) or the grid origin (grid)")
@@ -432,14 +437,14 @@ def build_parser():
              " default HEAD")
     parser.add_argument("-o", "--output", metavar="FILE.kicad_pcb",
         help="write the moved board here instead of over the original")
-    parser.add_argument("--margin", type=float, default=MARGIN_MM, metavar="MM",
-        help="with --center: width of the sheet frame to keep clear, default %g" % MARGIN_MM)
-    parser.add_argument("--title-block", type=float, default=TITLE_BLOCK_MM, metavar="MM",
+    parser.add_argument("--margin", type=size_mm, default=MARGIN_MM, metavar="SIZE",
+        help="with --center: width of the sheet frame to keep clear, default %g mm" % MARGIN_MM)
+    parser.add_argument("--title-block", type=size_mm, default=TITLE_BLOCK_MM, metavar="SIZE",
         help="with --center: strip along the bottom to keep clear for the title block,"
-             " default %g" % TITLE_BLOCK_MM)
-    parser.add_argument("--snap", type=float, default=SNAP_MM, metavar="MM",
+             " default %g mm" % TITLE_BLOCK_MM)
+    parser.add_argument("--snap", type=size_mm, default=SNAP_MM, metavar="SIZE",
         help="with --center: round the result to this grid, 0 to place it exactly,"
-             " default %g" % SNAP_MM)
+             " default %g mm" % SNAP_MM)
     return parser
 
 

@@ -65,6 +65,22 @@ class SpecificationTest(unittest.TestCase):
         self.assertEqual([(pad[0], pad[1], pad[2]) for pad in pads], [("A1", 5.0, 5.0),
             ("A2", 7.0, 5.0)])
 
+    def test_units_in_dimensions_notches_offsets_and_pitch(self):
+        specification = """
+            (rect J1
+              (outer +100mil 1in 2u
+                (top_notches (xwh 100mil 0.1in 250000nm))
+                (offset 1u 100mil))
+              (pins 100mil (row A1 A2) (offset 250um 250000nm))
+            )
+        """
+        _title, shapes, pads, rect = tool.spec_picture(specification)
+        self.assertEqual(rect, (2.54, 2.54, 25.4, 5.08))
+        self.assertIn((5.08, 0.0), shapes[0][1])
+        self.assertIn((5.08, 2.79), shapes[0][1])
+        self.assertEqual([pad[0] for pad in pads], ["A1", "A2"])
+        self.assert_points([(pad[1], pad[2]) for pad in pads], [(14.22, 5.33), (16.76, 5.33)])
+
     def test_signed_margin_overrides(self):
         specification = "(rect J1 (outer +0.5 10 6) (inner -0.1 4 2))"
         _title, shapes, _pads, _rect = tool.spec_picture(specification)

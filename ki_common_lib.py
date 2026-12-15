@@ -10,6 +10,7 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
 
 RELAUNCH_FLAG = "KI_UNDER_KICAD_PYTHON"
 
@@ -75,7 +76,51 @@ def help_formatter(prog):
     return argparse.RawDescriptionHelpFormatter(prog, width=99)
 
 
-class TextParser(argparse.ArgumentParser):
+IU_PER_MM = 1000000
+SIZE_UNIT = r"(?:mm|um|nm|in|mil|u)"
+SIZE_RE = re.compile(r"^([+-]?(?:\d+(?:\.\d*)?|\.\d+))(%s)?$" % SIZE_UNIT)
+UNIT_SCALES = {
+    None: IU_PER_MM,
+    "mm": IU_PER_MM,
+    "um": 1000,
+    "nm": 1,
+    "in": 25400000,
+    "mil": 25400,
+    "u": 2540000,
+}
+
+
+def size_decimal_iu(text):
+    match = SIZE_RE.fullmatch(text)
+    if not match:
+        die("invalid size %r; expected a number with optional mm, um, nm, in, mil or u suffix"
+            % text)
+    number, unit = match.groups()
+    value = Decimal(number) * UNIT_SCALES[unit]
+    if value != value.to_integral_value():
+        die("size %r is not an integer number of nanometers" % text)
+    return value
+
+
+def size_mm(text):
+    """A command-line size in millimeters, as a float for geometry and text output."""
+    return float(size_decimal_iu(text) / IU_PER_MM)
+
+
+def size_iu(text):
+    """A command-line size in KiCad's integer nanometers."""
+    return int(size_decimal_iu(text))
+
+
+class SizeArgumentParser(argparse.ArgumentParser):
+    def _parse_optional(self, arg_string):
+        # A negative size with a unit suffix is a value, even though it starts with a dash.
+        if SIZE_RE.fullmatch(arg_string):
+            return None
+        return super()._parse_optional(arg_string)
+
+
+class TextParser(SizeArgumentParser):
     """A parser for a tool taking free text, which may start with a dash, as `-12V` does.
     argparse takes such text for an option, and its complaint then names some other argument
     as missing, so the error says what happened and how to pass the text."""

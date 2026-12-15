@@ -10,7 +10,7 @@ import re
 import sys
 from collections import Counter
 
-from ki_common_lib import die, exit_with, help_formatter, keep_backup, shown
+from ki_common_lib import SIZE_UNIT, die, exit_with, help_formatter, keep_backup, shown, size_mm
 
 DESCRIPTION = "Change the font, size or thickness of every text that uses a given one."
 
@@ -23,10 +23,14 @@ Usage
 
   SRC, DST  a font, written as  [NAME] [@W[xH]] [+T]
               NAME  the font's name, as KiCad lists it; KiCad Font is the built-in one
-              W, H  the character width and height in mm; H defaults to W
-              T     the stroke thickness in mm
+              W, H  the character width and height; H defaults to W
+              T     the stroke thickness
             Each part is optional, but each spec needs at least one. A name may hold any
             character but @ and +, and a name with spaces needs quotes.
+
+  W, H and T accept a number with an optional mm, um, nm, in, mil or u suffix. Without a suffix
+  the number is millimeters; u means 2.54 mm, mil means 0.001 inch, and in means inches.
+
   FILE      one .kicad_sch, .kicad_pcb, .kicad_sym or .kicad_mod to work on instead
 
   Without FILE, every .kicad_sch and .kicad_pcb in the current directory is searched;
@@ -63,7 +67,7 @@ DEFAULT_FONT = "KiCad Font"
 SUFFIXES = (".kicad_sch", ".kicad_pcb", ".kicad_sym", ".kicad_mod")
 EPSILON = 5e-7  # half a KiCad internal unit, in mm
 
-NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)"
+NUMBER = r"(?:\d+(?:\.\d*)?|\.\d+)%s?" % SIZE_UNIT
 SPEC = re.compile(r"(?P<name>[^@+]*?)\s*(?:@\s*(?P<w>%s)\s*(?:[xX]\s*(?P<h>%s))?)?\s*"
     r"(?:\+\s*(?P<t>%s))?" % (NUMBER, NUMBER, NUMBER))
 # Strings first, so a parenthesis inside one is not taken for structure.
@@ -106,9 +110,9 @@ def parse_spec(text):
         raise argparse.ArgumentTypeError(
             "%r is not a font; give it as [NAME] [@W[xH]] [+T], for example "
             "'KiCad Font@1.27+0.15'" % text)
-    width = float(match.group("w")) if match.group("w") else None
-    height = float(match.group("h")) if match.group("h") else width
-    thickness = float(match.group("t")) if match.group("t") else None
+    width = size_mm(match.group("w")) if match.group("w") else None
+    height = size_mm(match.group("h")) if match.group("h") else width
+    thickness = size_mm(match.group("t")) if match.group("t") else None
     if any(value is not None and value <= 0 for value in (width, height, thickness)):
         raise argparse.ArgumentTypeError("%r: sizes and thickness must be above zero" % text)
     return Font(match.group("name").strip() or None, width, height, thickness)

@@ -29,9 +29,15 @@ class SizeTest(unittest.TestCase):
         self.assertEqual(tool.parse_size("-10u"), tool.Size(False, -25400000))
         self.assertEqual(tool.parse_size("x1u"), tool.Size(True, 2540000))
         self.assertEqual(tool.parse_size("x-0.25"), tool.Size(True, -250000))
+        self.assertEqual(tool.parse_size("5mm"), tool.Size(False, 5000000))
+        self.assertEqual(tool.parse_size("2500um"), tool.Size(False, 2500000))
+        self.assertEqual(tool.parse_size("3000000nm"), tool.Size(False, 3000000))
+        self.assertEqual(tool.parse_size("0.05in"), tool.Size(False, 1270000))
+        self.assertEqual(tool.parse_size("50mil"), tool.Size(False, 1270000))
+        self.assertEqual(tool.parse_size("x0.5u"), tool.Size(True, 1270000))
 
     def test_invalid_sizes_are_rejected(self):
-        for value in ("", ".5", "1.", "x", "1e2", "5mm", "xx1", "1 u"):
+        for value in ("", ".5", "1.", "x", "1e2", "1cm", "1ft", "xx1", "1 u", "0.1nm"):
             with self.subTest(value=value), self.assertRaises(Failure):
                 tool.parse_size(value)
 

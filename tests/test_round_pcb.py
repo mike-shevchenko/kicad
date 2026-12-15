@@ -40,7 +40,7 @@ class RadiusTest(unittest.TestCase):
                 self.assertEqual(tool.parse_radius(text), value)
 
     def test_invalid_radii(self):
-        for text in ("", "-1", "1cm", "nan", "1 mm", "mm"):
+        for text in ("", "-1", "1cm", "nan", "1 mm", "mm", "0.1nm"):
             with self.subTest(text=text), self.assertRaises(Failure):
                 tool.parse_radius(text)
 
