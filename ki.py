@@ -31,6 +31,8 @@ VERBS = (
     ("rename-project", "ki_rename_project",
         "rename the KiCad project in the current directory"),
     ("resize-pcb", "ki_resize_pcb", "resize a rectangular PCB and its board-wide zones"),
+    ("round-pcb", "ki_round_pcb", "inspect or change rounded PCB corner radii"),
+    ("round-pcd", "ki_round_pcb", "alias for round-pcb"),
     ("install", None, "write the ki wrapper into a directory on PATH"),
 )
 
