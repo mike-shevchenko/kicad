@@ -46,17 +46,23 @@ class SizeTest(unittest.TestCase):
         resized = tool.resized_rectangle(rect, tool.parse_dimension(["120"], "-w"), None)
         self.assertEqual(resized, tool.Rect(0, 20000000, 120000000, 70000000))
 
-    def test_one_relative_size_moves_both_boundaries(self):
+    def test_one_relative_size_changes_the_total_dimensions(self):
         rect = tool.Rect(10000000, 20000000, 110000000, 70000000)
-        resized = tool.resized_rectangle(rect, tool.parse_dimension(["x1u"], "-w"),
+        resized = tool.resized_rectangle(rect, tool.parse_dimension(["x+1u"], "-w"),
             tool.parse_dimension(["x-2"], "-h"))
-        self.assertEqual(resized, tool.Rect(7460000, 22000000, 112540000, 68000000))
+        self.assertEqual(resized, tool.Rect(8730000, 21000000, 111270000, 69000000))
 
     def test_two_sizes_can_mix_absolute_and_relative_values(self):
         rect = tool.Rect(10000000, 20000000, 110000000, 70000000)
         resized = tool.resized_rectangle(rect, tool.parse_dimension(["5", "x-2"], "-w"),
             tool.parse_dimension(["x1", "80"], "-h"))
-        self.assertEqual(resized, tool.Rect(5000000, 19000000, 108000000, 80000000))
+        self.assertEqual(resized, tool.Rect(5000000, 21000000, 108000000, 80000000))
+
+    def test_two_boundaries_use_the_pcb_anchor(self):
+        rect = tool.Rect(46910000, 57370000, 100250000, 118330000)
+        resized = tool.resized_rectangle(rect, None, tool.parse_dimension(
+            ["x-2.5u", "5.5u"], "-h"), (73580000, 61180000))
+        self.assertEqual(resized, tool.Rect(46910000, 51020000, 100250000, 75150000))
 
     def test_nonpositive_dimensions_and_too_many_sizes_are_rejected(self):
         with self.assertRaises(Failure):
@@ -137,7 +143,7 @@ class GeometryTest(unittest.TestCase):
             old, new, count = tool.resize_board(board, tool.parse_dimension(["x5"], "-w"),
                 tool.parse_dimension(["110"], "-h"))
         self.assertEqual(old, tool.Rect(10000000, 20000000, 110000000, 70000000))
-        self.assertEqual(new, tool.Rect(5000000, -10000000, 115000000, 100000000))
+        self.assertEqual(new, tool.Rect(7500000, -10000000, 112500000, 100000000))
         self.assertEqual(count, 1)
         self.assertEqual(tool.rectangle_bounds(tool.chain_points(matching.Outline().Outline(0))),
             new)
@@ -148,6 +154,15 @@ class GeometryTest(unittest.TestCase):
         self.assertIn("Zone 'Partial'", errors.getvalue())
         self.assertIn("Rule area 'Keepout'", errors.getvalue())
 
+    def test_two_boundaries_use_aux_origin(self):
+        board = pcbnew.BOARD()
+        self.add_rectangle(board)
+        board.GetDesignSettings().SetAuxOrigin(self.vector(5, 10))
+        _old, new, _count = tool.resize_board(board, None, tool.parse_dimension(
+            ["x-2.5u", "5.5u"], "-h"))
+        self.assertEqual(new, tool.Rect(10000000, 13650000, 110000000, 23970000))
+        self.assertEqual(tool.board_outline(board).rect, new)
+
     def test_rounded_rectangle_moves_arcs_without_changing_radius(self):
         board = pcbnew.BOARD()
         self.add_rounded_rectangle(board)
@@ -155,7 +170,7 @@ class GeometryTest(unittest.TestCase):
             if arc.GetShape() == pcbnew.SHAPE_T_ARC]
         old, new, _count = tool.resize_board(board, tool.parse_dimension(["x1u"], "-w"),
             tool.parse_dimension(["x-2"], "-h"))
-        self.assertEqual(new, tool.Rect(7460000, 22000000, 112540000, 68000000))
+        self.assertEqual(new, tool.Rect(8730000, 21000000, 111270000, 69000000))
         self.assertEqual(tool.board_outline(board).rect, new)
         arcs = [arc for arc in board.GetDrawings() if arc.GetShape() == pcbnew.SHAPE_T_ARC]
         self.assertEqual([arc.GetRadius() for arc in arcs], old_radii)

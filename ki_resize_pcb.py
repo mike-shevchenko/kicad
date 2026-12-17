@@ -20,21 +20,23 @@ Dimensions
   ki resize-pcb [-w SIZE [SIZE]] [-h SIZE [SIZE]]
 
   One absolute SIZE sets the new width or height symmetrically about the current board center.
-  One relative SIZE shifts each of the two boundaries by that amount. Two sizes set the left
-  and right, or top and bottom, boundaries independently. Positive relative sizes enlarge the
-  board and negative ones shorten it.
+  One relative SIZE adds to the current dimension, splitting the change equally between the two
+  boundaries. Positive relative sizes enlarge the board and negative ones shorten it. Two sizes
+  set the left and right, or top and bottom, boundaries independently. Absolute boundaries are
+  relative to the PCB anchor point; relative boundaries are signed offsets from the current ones.
 
   A size is [x][+|-]NUMBER[UNIT]. The x prefix makes it relative; without x it is absolute.
   Units are mm, um, nm, in, mil and u; without a suffix the number is millimeters. Here u means
-  2.54 mm, mil means 0.001 inch, and in means inches. Thus x2 means add 2 mm on each selected
-  side, while -10u means an absolute coordinate or dimension of -25.4 mm. Each size is one
+  2.54 mm, mil means 0.001 inch, and in means inches. Thus x2 means add 2 mm to the selected
+  dimension, while -10u means an absolute coordinate or dimension of -25.4 mm. Each size is one
   argument with no spaces.
 
   Examples:
     ki resize-pcb -w 100             Make the board 100 mm wide, keeping its center.
-    ki resize-pcb -w x5              Add 5 mm on both left and right.
-    ki resize-pcb -w 10 110 -h 20 70 Set the four absolute boundaries in millimeters.
-    ki resize-pcb -w x1u x-2         Move left out 2.54 mm and right in 2 mm.
+    ki resize-pcb -w x5              Add 5 mm to the width, 2.5 mm on each side.
+    ki resize-pcb -w 10 110 -h 20 70 Set boundaries 10..110 and 20..70 mm from the anchor.
+    ki resize-pcb -w x-1u x-2        Move left out 2.54 mm and right in 2 mm.
+    ki resize-pcb -h x-2.5u 5.5u     Move top up 6.35 mm; put bottom 13.97 mm below the anchor.
 
 Geometry
 
@@ -80,20 +82,18 @@ def parse_dimension(values, option):
     return [parse_size(value) for value in values]
 
 
-def resize_axis(low, high, sizes):
+def resize_axis(low, high, sizes, origin=0):
     if len(sizes) == 1:
         size = sizes[0]
-        if size.relative:
-            result = (low - size.value, high + size.value)
-        else:
-            center = Decimal(low + high) / 2
-            new_low = int((center - Decimal(size.value) / 2).to_integral_value(
-                rounding=ROUND_HALF_UP))
-            result = (new_low, new_low + size.value)
+        dimension = high - low + size.value if size.relative else size.value
+        center = Decimal(low + high) / 2
+        new_low = int((center - Decimal(dimension) / 2).to_integral_value(
+            rounding=ROUND_HALF_UP))
+        result = (new_low, new_low + dimension)
     else:
         first, second = sizes
-        new_low = low - first.value if first.relative else first.value
-        new_high = high + second.value if second.relative else second.value
+        new_low = low + first.value if first.relative else origin + first.value
+        new_high = high + second.value if second.relative else origin + second.value
         result = (new_low, new_high)
     if result[0] >= result[1]:
         die("resized boundaries %g and %g do not enclose a positive dimension" % (
@@ -101,9 +101,11 @@ def resize_axis(low, high, sizes):
     return result
 
 
-def resized_rectangle(rect, width, height):
-    left, right = resize_axis(rect.left, rect.right, width) if width else (rect.left, rect.right)
-    top, bottom = resize_axis(rect.top, rect.bottom, height) if height else (rect.top, rect.bottom)
+def resized_rectangle(rect, width, height, origin=(0, 0)):
+    left, right = resize_axis(rect.left, rect.right, width, origin[0]) if width else (
+        rect.left, rect.right)
+    top, bottom = resize_axis(rect.top, rect.bottom, height, origin[1]) if height else (
+        rect.top, rect.bottom)
     return Rect(left, top, right, bottom)
 
 
@@ -335,7 +337,8 @@ def resize_zones(board, old, new):
 
 def resize_board(board, width, height):
     outline = board_outline(board)
-    new = resized_rectangle(outline.rect, width, height)
+    anchor = board.GetDesignSettings().GetAuxOrigin()
+    new = resized_rectangle(outline.rect, width, height, (anchor.x, anchor.y))
     apply_outline(outline, new)
     zones = resize_zones(board, outline.rect, new)
     return outline.rect, new, zones
