@@ -6,11 +6,10 @@
 import ast
 import os
 import re
-import shutil
 import sys
 from collections import Counter
 
-from ki_common_lib import TextParser, exit_with, help_formatter
+from ki_common_lib import TextParser, exit_with, help_formatter, keep_backup
 
 DESCRIPTION = "Rename a string in every KiCad file of the current directory."
 
@@ -285,7 +284,7 @@ def main():
         new = STRING.sub(lambda m: '"' + replace(m.group(1)) + '"', text)
         if new == text:
             continue
-        shutil.copyfile(path, path + ".BAK")
+        keep_backup(path)
         open(path, "w", encoding="utf-8", newline="").write(new)
         print(f"Written: {path}.")
 

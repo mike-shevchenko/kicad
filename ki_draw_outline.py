@@ -11,11 +11,11 @@ import glob
 import math
 import os
 import re
-import shutil
 import sys
 import uuid
 
-from ki_common_lib import SizeArgumentParser, die, exit_with, form_end, help_formatter, size_mm
+from ki_common_lib import SizeArgumentParser, die, exit_with, form_end, help_formatter
+from ki_common_lib import keep_backup, size_mm
 
 DESCRIPTION = "Draw a connector on a schematic sheet, or make a footprint for one."
 
@@ -410,7 +410,7 @@ def write_footprint(title, shapes, pads, rect, path):
             f'\t\t(layer "F.CrtYd")\n\t\t(uuid "{uuid.uuid4()}")\n\t)')
 
     if os.path.exists(path):
-        shutil.copyfile(path, path + ".BAK")
+        keep_backup(path)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(out) + "\n)\n")
     print(f"{title}: {len(pads)} pad(s), pin 1 at the origin -> {path}")
@@ -643,7 +643,7 @@ def main():
     # would bury the real change and bounce back on the next save.
     sheet_eol = "\r\n" if b"\r\n" in open(dst, "rb").read() else "\n"
     sheet = open(dst, encoding="utf-8", errors="replace").read()
-    shutil.copyfile(dst, dst + ".BAK")
+    keep_backup(dst)
 
     if is_spec:
         title, shapes, pads, _rect = spec_picture(src)

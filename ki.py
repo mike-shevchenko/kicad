@@ -9,7 +9,7 @@ import os
 import stat
 import sys
 
-from ki_common_lib import die, exit_with, shown
+from ki_common_lib import die, exit_with, shown, start_modification_log
 
 # One line per tool: the verb, the module beside this file that implements it, and what
 # it does. The module is imported only when its verb runs, so a tool that needs something
@@ -32,6 +32,7 @@ VERBS = (
         "rename the KiCad project in the current directory"),
     ("resize-pcb", "ki_resize_pcb", "resize a rectangular PCB and its board-wide zones"),
     ("round-pcb", "ki_round_pcb", "inspect or change rounded PCB corner radii"),
+    ("undo", "ki_undo", "swap modified files with their .BAK backups"),
     ("install", None, "write the ki wrapper into a directory on PATH"),
 )
 
@@ -109,6 +110,7 @@ def main():
         die("no verb %r; run ki --help for the list" % verb)
     if verb == "install":
         return install(rest)
+    start_modification_log()
     # The tool sees only its own arguments, as it would when run as a script, and names
     # itself "ki VERB" in its help and messages.
     sys.argv = ["ki " + verb] + rest

@@ -13,6 +13,10 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 RELAUNCH_FLAG = "KI_UNDER_KICAD_PYTHON"
+MODIFICATION_LOG = "ki_modified.txt"
+
+_modified_files = None
+_project_dir = None
 
 # Work that is subprocesses and C code releasing the GIL fills the cores from threads alone.
 # kicad-cli runs are held to fewer lanes than that, since each loads the board and, for the
@@ -42,10 +46,31 @@ def note(message):
     sys.stderr.write("[ki] " + message + "\n")
 
 
+def start_modification_log():
+    """Start a fresh undo list for one command invocation."""
+    global _modified_files, _project_dir
+    _modified_files = []
+    _project_dir = os.getcwd()
+
+
+def record_modified(path):
+    absolute = os.path.abspath(path)
+    normalized = os.path.normcase(absolute)
+    if any(os.path.normcase(item) == normalized for item in _modified_files):
+        return
+    _modified_files.append(absolute)
+    lines = [shown(os.path.relpath(item, _project_dir)) for item in _modified_files]
+    with open(os.path.join(_project_dir, MODIFICATION_LOG), "w", encoding="utf-8",
+            newline="\n") as handle:
+        handle.write("\n".join(lines) + "\n")
+
+
 def keep_backup(path):
     """Copy a file about to be overwritten to PATH.BAK, replacing any earlier one."""
     if os.path.isfile(path):
         shutil.copyfile(path, path + ".BAK")
+        if _modified_files is not None:
+            record_modified(path)
 
 
 def exit_with(main):
@@ -55,6 +80,7 @@ def exit_with(main):
     mistyped name is the commonest way for a tool to fail; a traceback would tell the user
     nothing more than where in the tool it was noticed.
     """
+    start_modification_log()
     try:
         sys.exit(main())
     except Failure as failure:
