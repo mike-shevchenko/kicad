@@ -126,6 +126,76 @@ class GeometryTest(unittest.TestCase):
             if arc.GetShape() == pcbnew.SHAPE_T_ARC]
         self.assertEqual(after, before)
 
+    def test_selected_inner_corner_and_zero_radius(self):
+        from tests.outline_geometry import NOTCHED, make_board
+        board = make_board(NOTCHED)
+        outline = tool.PcbOutline(board)
+        self.assertFalse(outline.corner(4).outer)
+        self.assertEqual(outline.set_radius(4, 2000000), 1000000)
+        self.assertEqual(outline.set_radius(2, 0), 1000000)
+        outline.rebuild()
+        changed = tool.PcbOutline(board)
+        self.assertEqual([corner.radius for corner in changed.corners],
+            [1000000, 0, 1000000, 2000000, 1000000, 1000000])
+        self.assertEqual([corner.point for corner in changed.corners],
+            [corner.point for corner in outline.corners])
+
+    def test_selected_radius_cannot_eliminate_a_straight_line(self):
+        from tests.outline_geometry import NOTCHED, make_board
+        board = make_board(NOTCHED)
+        outline = tool.PcbOutline(board)
+        with self.assertRaises(Failure):
+            outline.set_radius(3, 4000000)
+        self.assertEqual(outline.corner(3).radius, 1000000)
+
+    def test_selected_corners_inspect_and_change_sequentially(self):
+        from tests.outline_geometry import NOTCHED, make_board
+        board = make_board(NOTCHED)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "test.kicad_pcb")
+            board.Save(path)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                tool.round_file(path, None, None, [1, 4])
+            self.assertEqual(output.getvalue(), "Corner 1 radius: 1 mm.\nCorner 4 radius: 1 mm.\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                tool.round_file(path, None, 0, [4, 2])
+            changed = tool.PcbOutline(pcbnew.LoadBoard(path))
+            self.assertEqual(changed.corner(4).radius, 0)
+            self.assertEqual(changed.corner(2).radius, 0)
+
+    def test_generic_outline_accepts_counterclockwise_source_order(self):
+        from tests.outline_geometry import NOTCHED, make_board
+        board = make_board(list(reversed(NOTCHED)))
+        outline = tool.PcbOutline(board)
+        self.assertEqual([corner.point for corner in outline.corners],
+            [(0, 0), (20000000, 0), (20000000, 10000000), (15000000, 10000000),
+                (15000000, 20000000), (0, 20000000)])
+        self.assertFalse(outline.corners[3].outer)
+
+    def test_generic_outline_rejects_slanted_broken_and_other_shapes(self):
+        from tests.outline_geometry import NOTCHED, make_board
+        slanted = pcbnew.BOARD()
+        points = [(0, 0), (11, 1), (11, 10), (0, 10)]
+        for index in range(4):
+            self.add_line(slanted, points[index], points[(index + 1) % 4])
+        with self.assertRaises(Failure):
+            tool.PcbOutline(slanted)
+
+        broken = self.rounded_board()
+        line = next(drawing for drawing in broken.GetDrawings()
+            if drawing.GetShape() == pcbnew.SHAPE_T_SEGMENT)
+        line.SetEnd(tool.vector(line.GetEndX() + 1000000, line.GetEndY()))
+        with self.assertRaises(Failure):
+            tool.PcbOutline(broken)
+
+        other = make_board(NOTCHED)
+        circle = pcbnew.PCB_SHAPE(other, pcbnew.SHAPE_T_CIRCLE)
+        circle.SetLayer(pcbnew.Edge_Cuts)
+        other.Add(circle)
+        with self.assertRaises(Failure):
+            tool.PcbOutline(other)
+
 
 if __name__ == "__main__":
     unittest.main()

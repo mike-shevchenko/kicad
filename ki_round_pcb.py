@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect or change the corner radius of a rounded-rectangular KiCad PCB."""
+"""Inspect or change KiCad PCB corner radii."""
 # Written with the help of Kimi.
 # Run as "ki round-pcb" through the ki launcher, or directly as "python ki_round_pcb.py".
 
@@ -8,21 +8,28 @@ import math
 
 from ki_common_lib import IU_PER_MM, SIZE_RE, default_board, die, ensure_kicad_python
 from ki_common_lib import exit_with, help_formatter, keep_backup, shown, size_iu
+from ki_pcb_outline import Outline as PcbOutline
 from ki_resize_pcb import Rect, board_outline, close, vector
 
-DESCRIPTION = "Inspect or change the common corner radius of a rounded-rectangular PCB."
+DESCRIPTION = "Inspect or change all PCB corner radii, or selected corners by number."
 
 EPILOG = """\
 Usage
 
-  ki round-pcb [RADIUS] [--pcb FILE.kicad_pcb] [--output FILE.kicad_pcb]
+  ki round-pcb [--corner N]... [RADIUS] [--pcb FILE.kicad_pcb] [--output FILE.kicad_pcb]
 
-  With no RADIUS, validate that Edge.Cuts consists of four straight sides and four strict
-  quarter-circle arcs of one radius, then print that radius in millimeters.
+  Without --corner, validate that Edge.Cuts consists of four straight sides and four strict
+  quarter-circle arcs of one radius. With no RADIUS, print that radius in millimeters. With
+  RADIUS, set all four arcs and adjust the tangent points, preserving the outer dimensions.
+  Radius zero replaces the rounded outline with a rectangle.
 
-  With RADIUS, set all four arcs to that radius and adjust the tangent points of the straight
-  lines. The outer board dimensions stay unchanged. Radius zero replaces the rounded outline
-  with a rectangle. The largest usable radius leaves straight lines of nonzero length.
+  With --corner, Edge.Cuts may be any single closed clockwise outline of horizontal or vertical
+  lines joined by strict quarter arcs or right angles. Corners are numbered from 1 at the left-top
+  corner, then clockwise; both outer and inner corners are supported. Each --corner selects one
+  corner, and multiple selections are changed sequentially. Radius zero replaces an arc with a
+  right angle. A radius that would eliminate either adjacent straight line is rejected.
+
+  Zones and Rule Areas are never changed.
 
   A pure number is millimeters. Suffixes select other units: mm, um and nm are SI units, in is
   inches, mil is 0.001 inch, and u means 2.54 mm. Examples: 1.27, 500um, 1000000nm, 0.05in,
@@ -121,9 +128,27 @@ def set_corner_radius(board, new_radius):
     return old_radius
 
 
-def round_file(path, output, new_radius=None):
+def round_file(path, output, new_radius=None, corners=None):
     import pcbnew
     board = pcbnew.LoadBoard(path)
+    if corners:
+        outline = PcbOutline(board)
+        if new_radius is None:
+            for number in corners:
+                print("Corner %d radius: %.6g mm." % (
+                    number, outline.corner(number).radius / IU_PER_MM))
+            return
+        changes = [(number, outline.set_radius(number, new_radius)) for number in corners]
+        outline.rebuild()
+        destination = output or path
+        keep_backup(destination)
+        board.Save(destination)
+        for number, old_radius in changes:
+            print("Corner %d radius: %.6g -> %.6g mm." % (
+                number, old_radius / IU_PER_MM, new_radius / IU_PER_MM))
+        print("Board dimensions unchanged; zones and Rule Areas untouched -> %s" %
+            shown(destination))
+        return
     if new_radius is None:
         print("Corner radius: %.6g mm." % (corner_radius(board) / IU_PER_MM))
         return
@@ -141,6 +166,8 @@ def build_parser():
         formatter_class=help_formatter)
     parser.add_argument("radius", nargs="?", metavar="RADIUS",
         help="new corner radius; omit to inspect the current radius")
+    parser.add_argument("--corner", action="append", type=int, metavar="N",
+        help="select a corner by clockwise number from 1 at left-top; repeatable")
     parser.add_argument("--pcb", metavar="FILE.kicad_pcb",
         help="the board to act on; default: the only .kicad_pcb in the current directory")
     parser.add_argument("-o", "--output", metavar="FILE.kicad_pcb",
@@ -152,7 +179,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     radius = parse_radius(args.radius) if args.radius is not None else None
     ensure_kicad_python(__file__)
-    round_file(args.pcb or default_board(), args.output, radius)
+    round_file(args.pcb or default_board(), args.output, radius, args.corner)
     return 0
 
 
