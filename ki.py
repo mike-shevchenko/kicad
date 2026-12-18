@@ -17,6 +17,7 @@ from ki_common_lib import die, exit_with, shown, start_modification_log
 VERBS = (
     ("change-font", "ki_change_font",
         "change the font, size or thickness of every text that uses a given one"),
+    ("cut-pcb", "ki_cut_pcb", "cut a rectangular notch at a numbered PCB corner"),
     ("cut-signature", "ki_cut_signature",
         "cut the pixel signature out of a filled polygon in a footprint"),
     ("diff", "ki_diff", "compare two versions of a board into a PDF: for git, Fork, or by hand"),
